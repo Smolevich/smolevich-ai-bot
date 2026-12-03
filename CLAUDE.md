@@ -47,6 +47,7 @@ Paths, env vars and the binary mapping: [docs/config.md](docs/config.md).
 
 Screens, wording rules and the traps that produced them: [docs/menu.md](docs/menu.md).
 Short version: the bot picks the model, the person just asks; no screen may show a model id, a provider name or a benchmark score; every submenu ends with the same «← Назад» row.
+The default model is the most stable one by the probe (solves N/10 plus share of successful answers), with automatic fallback down the ranking; a model that fails the probe is dropped from every list until its next successful probe. STT and TTS: 10 requests per hour per user, text has no daily limit.
 
 ## Deploy
 
