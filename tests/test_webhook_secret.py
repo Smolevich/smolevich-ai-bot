@@ -45,7 +45,20 @@ class WebhookAuth(unittest.TestCase):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), bot.WebhookHandler)
+        # The handler answers 200 before it hands the update to the pool, so the client
+        # can see the answer while the server thread is still running: assertions wait
+        # until the server has finished the request, not just until the reply arrived.
+        self.handled = threading.Semaphore(0)
+        handled = self.handled
+
+        class Handler(bot.WebhookHandler):
+            def handle(self):
+                try:
+                    super().handle()
+                finally:
+                    handled.release()
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
@@ -58,10 +71,12 @@ class WebhookAuth(unittest.TestCase):
         req = urllib.request.Request(url, b'{"update_id": 1}', headers)
         try:
             with urllib.request.urlopen(req, timeout=5) as r:
-                return r.status
+                status = r.status
         except urllib.error.HTTPError as e:
             e.close()
-            return e.code
+            status = e.code
+        self.assertTrue(self.handled.acquire(timeout=5), "the server never finished the request")
+        return status
 
     def test_update_with_the_right_secret_is_processed(self):
         self.assertEqual((self.post("/telegram/webhook", SECRET), self.processed), (200, [{"update_id": 1}]))
