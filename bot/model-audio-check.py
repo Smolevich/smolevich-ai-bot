@@ -40,6 +40,9 @@ PROVIDERS = {
         "key_file": "/etc/socks-monitor/.groq_key",
         "proxy": USE_PROXY,
         "supports_tools": True,
+        # Groq's free whisper quota is 100 requests a day per organisation, shared with
+        # voice-ai: a real probe every 15 min ate 96 of them. Its /models listing is free.
+        "probe": False,
     },
     "nvidia": {
         "models_url": "https://integrate.api.nvidia.com/v1/models",
@@ -166,27 +169,40 @@ def classify_audio_capabilities(model_id):
     return ",".join(caps)
 
 
+def is_stt_model(model_id):
+    return any(k in model_id.lower() for k in ("whisper", "stt", "transcrib"))
+
+
+def probe_model(provider_name, prov, api_key, mid, listing_ms):
+    """Latency of a real call, or the listing's own latency when the provider must not be called."""
+    if not prov.get("probe", True):
+        return listing_ms
+    if is_stt_model(mid):
+        return probe_stt(provider_name, prov, api_key, mid)
+    return probe_tts(provider_name, prov, api_key, mid)
+
+
 def check_provider(conn, provider_name):
     prov = PROVIDERS[provider_name]
     api_key = load_key(provider_name)
     if not api_key:
         log.warning(f"{provider_name}: no API key")
         return
+    t0 = time.time()
     try:
         models = fetch_models(provider_name, api_key)
     except Exception as e:
         log.error(f"{provider_name}: fetch models failed: {e}")
         return
+    listing_ms = int((time.time() - t0) * 1000)
     audio_models = [m for m in models if any(k in m.lower() for k in ("whisper", "stt", "transcrib", "orpheus", "tts", "speech"))]
     now = int(time.time())
-    log.info(f"{provider_name}: probing {len(audio_models)} audio models")
+    how = "probing" if prov.get("probe", True) else "listed, not probed:"
+    log.info(f"{provider_name}: {how} {len(audio_models)} audio models")
     for mid in audio_models:
         capabilities = classify_audio_capabilities(mid)
         try:
-            if any(k in mid.lower() for k in ("whisper", "stt", "transcrib")):
-                latency = probe_stt(provider_name, prov, api_key, mid)
-            else:
-                latency = probe_tts(provider_name, prov, api_key, mid)
+            latency = probe_model(provider_name, prov, api_key, mid, listing_ms)
             conn.execute(
                 "INSERT OR REPLACE INTO model_health (provider, model_id, latency_ms, available, supports_tools, category, capabilities, last_check) VALUES (?, ?, ?, 1, ?, 'audio', ?, ?)",
                 (provider_name, mid, latency, 1 if prov.get("supports_tools", False) else 0, capabilities, now),

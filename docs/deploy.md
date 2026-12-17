@@ -64,7 +64,7 @@ Ships `bot/smolevich-ai-bot.py` only and restarts the systemd unit. Use the GitH
 | Script | Schedule | Log |
 | --- | --- | --- |
 | `model-health-check` (text/code probes) | every 10 min | `/var/log/model-health-check.log` |
-| `model-audio-check` (STT/TTS probes) | every 15 min | `/var/log/model-audio-check.log` |
+| `model-audio-check` (STT/TTS probes; Groq only from its free `/models` listing — its whisper quota is 100/day per org, shared with voice-ai) | every 15 min | `/var/log/model-audio-check.log` |
 | `model-media-check` (image/video discovery) | every 15 min | `/var/log/model-media-check.log` |
 | `model-benchmark` (Temporal schedule `smolevich-bench-2x-daily`, not cron) | twice daily at 07:00 and 19:00 UTC | `journalctl -u smolevich-bench-worker` |
 
