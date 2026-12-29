@@ -7,6 +7,13 @@ from yoyo import read_migrations, get_backend
 DB_FILE = "/var/lib/telegram-llm-bot.db"
 MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "migrations")
 
+def restrict_to_owner(db_file: str) -> None:
+    """Leave the database and its WAL files readable by their owner only."""
+    # Every process that opens the database runs as its owner, root.
+    for path in (db_file, f"{db_file}-wal", f"{db_file}-shm"):
+        if os.path.exists(path):
+            os.chmod(path, 0o600)
+
 def apply_migrations():
     print(f"Applying migrations from {MIGRATIONS_DIR} to {DB_FILE}...")
     
@@ -25,9 +32,7 @@ def apply_migrations():
     with backend.lock():
         backend.apply_migrations(backend.to_apply(migrations))
     
-    # Set permissions
-    if os.path.exists(DB_FILE):
-        os.chmod(DB_FILE, 0o666)
+    restrict_to_owner(DB_FILE)
     
     print("Migrations applied successfully.")
 
